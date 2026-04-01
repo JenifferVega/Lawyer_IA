@@ -1,6 +1,6 @@
 // =============================================================================
-//  api-types.ts — Tipos que reflejan exactamente los schemas del OpenAPI spec
-//  de la Notarial Document Extraction API v2.0.0
+//  api-types.ts — Types matching the Notarial Document Extraction API v4.0.0
+//  Updated to match actual nested API response structures
 // =============================================================================
 
 // ---------------------------------------------------------------------------
@@ -17,8 +17,8 @@ export type DocumentType =
   | 'predial'
   | 'estado_cuenta'
   | 'valorizacion'
+  | 'unknown'
 
-// Friendly labels for UI
 export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   ctl: 'Certificado de Tradición y Libertad',
   cedula: 'Cédula de Ciudadanía',
@@ -29,6 +29,7 @@ export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   predial: 'Predial Pagado',
   estado_cuenta: 'Estado de Cuenta Tributaria',
   valorizacion: 'Certificado de Valorización',
+  unknown: 'Documento No Identificado',
 }
 
 export const DOCUMENT_TYPE_ICONS: Record<DocumentType, string> = {
@@ -41,16 +42,19 @@ export const DOCUMENT_TYPE_ICONS: Record<DocumentType, string> = {
   predial: '🏛️',
   estado_cuenta: '🏢',
   valorizacion: '📊',
+  unknown: '❓',
 }
 
 // ---------------------------------------------------------------------------
-//  Shared / Reusable Sub-schemas
+//  Shared Sub-schemas
 // ---------------------------------------------------------------------------
 
 export interface PersonaEscritura {
   nombre: string
   cedula?: string | null
   lugar_expedicion?: string | null
+  estado_civil?: string | null
+  cargo?: string | null
 }
 
 export interface BancoInfo {
@@ -68,23 +72,40 @@ export interface EscrituraInfo {
 //  CTL Fields
 // ---------------------------------------------------------------------------
 
+export interface CTLFolioInfo {
+  matricula: string
+  chip: string
+  cedula_catastral?: string | null
+  circulo_registral?: string | null
+}
+
+export interface CTLInmueble {
+  direccion?: string | null
+  direccion_catastral?: string | null
+  conjunto?: string | null
+  area_apartamento?: string | null
+  area_parqueadero?: string | null
+  coeficiente_apartamento?: string | null
+  coeficiente_parqueadero?: string | null
+}
+
 export interface CTLPropietarioActual {
   nombre: string
   cedula?: string | null
-  desde_anotacion: string
-  tipo_adquisicion: string
+  desde_anotacion?: string | null
+  tipo_adquisicion?: string | null
 }
 
 export interface CTLGravamenes {
   tiene: boolean
-  detalle: string
+  detalle?: string | null
 }
 
-export interface CTLUltimaEscritura {
+export interface CTLEscrituraClave {
+  concepto: string
   numero: string
   fecha: string
   notaria: string
-  anotacion: string
 }
 
 export interface CTLTradicionItem {
@@ -96,18 +117,14 @@ export interface CTLTradicionItem {
 }
 
 export interface CTLFields {
-  matricula_inmobiliaria: string
-  matricula_base?: string | null
-  chip: string
-  direccion: string
-  circulo_registral: string
-  area?: string | null
-  coeficiente?: string | null
-  nombre_conjunto?: string | null
+  folio_apartamento?: CTLFolioInfo | null
+  folio_parqueadero?: CTLFolioInfo | null
+  folio_base_conjunto?: string | null
+  inmueble?: CTLInmueble | null
   propietario_actual: CTLPropietarioActual
   gravamenes_activos: CTLGravamenes
-  ultima_escritura: CTLUltimaEscritura
-  tradicion: CTLTradicionItem[]
+  escrituras_clave?: CTLEscrituraClave[] | null
+  tradicion?: CTLTradicionItem[] | null
 }
 
 // ---------------------------------------------------------------------------
@@ -134,29 +151,55 @@ export interface InmuebleEscritura {
   tipo?: string | null
   matricula: string
   cedula_catastral?: string | null
-  direccion: string
-  area?: string | null
+  direccion?: string | null
+  area_privada?: string | null
   coeficiente?: string | null
+  conjunto?: string | null
+  linderos?: string | null
 }
 
 export interface PrecioEscritura {
   total: string
   letras?: string | null
+  desglose?: Record<string, string> | null
+  forma_pago?: string | null
 }
 
-export interface HipotecaEscritura {
+export interface HipotecaExistente {
+  tiene: boolean
+  banco?: string | null
+  monto?: string | null
+  estado?: string | null
+  detalle?: Record<string, unknown> | null
+}
+
+export interface HipotecaNueva {
   tiene: boolean
   banco?: string | null
   monto?: string | null
 }
 
+export interface DatosJuridicos {
+  afectacion_vivienda_familiar?: string | null
+  folios_registrados?: string[] | null
+  escritura_adquisicion_anterior?: {
+    numero?: string | null
+    fecha?: string | null
+    notaria?: string | null
+  } | null
+}
+
 export interface EscrituraFields {
   escritura: EscrituraInfo
-  vendedor: PersonaEscritura
-  comprador: PersonaEscritura
-  inmuebles: InmuebleEscritura[]
-  precio: PrecioEscritura
-  hipoteca_nueva?: HipotecaEscritura | null
+  vendedor?: PersonaEscritura | null
+  vendedores?: PersonaEscritura[] | null
+  comprador?: PersonaEscritura | null
+  apoderado?: PersonaEscritura | null
+  inmuebles?: InmuebleEscritura[] | null
+  datos_juridicos?: DatosJuridicos | null
+  precio?: PrecioEscritura | null
+  hipoteca_existente?: HipotecaExistente | null
+  hipoteca_nueva?: HipotecaNueva | null
 }
 
 // ---------------------------------------------------------------------------
@@ -167,40 +210,69 @@ export interface Causante {
   nombre: string
   cedula?: string | null
   fecha_fallecimiento?: string | null
+  lugar_fallecimiento?: string | null
+}
+
+export interface ConyugeSuperstite {
+  nombre: string
+  cedula?: string | null
+  estado_civil_actual?: string | null
+  fecha_matrimonio?: string | null
 }
 
 export interface Heredero {
   nombre: string
+  cedula?: string | null
   parentesco?: string | null
 }
 
 export interface CesionDerechos {
   hubo_cesion: boolean
+  cedentes?: string | null
   cesionario_final?: string | null
-  escritura_cesion?: string | null
+  escritura_cesion?: {
+    numero?: string | null
+    fecha?: string | null
+    notaria?: string | null
+  } | string | null
+  tipo_cesion?: string | null
 }
 
 export interface AdjudicatarioFinal {
   nombre: string
   cedula?: string | null
-  porcentaje?: string | null
+  tipo_acto?: string | null
 }
 
 export interface InmuebleAdjudicado {
   tipo?: string | null
+  descripcion?: string | null
   matricula: string
   direccion?: string | null
+  cedula_catastral?: string | null
+  chip?: string | null
+  coeficiente?: string | null
+  area_privada?: string | null
+  area_total?: string | null
+  piso?: string | null
   avaluo?: string | null
 }
 
 export interface SucesionFields {
   escritura: EscrituraInfo
   causante: Causante
-  conyuge_superstite?: PersonaEscritura | null
-  herederos_originales: Heredero[]
+  conyuge_superstite?: ConyugeSuperstite | null
+  herederos_originales?: Heredero[] | null
   cesion_derechos?: CesionDerechos | null
-  adjudicatario_final: AdjudicatarioFinal
-  inmuebles_adjudicados: InmuebleAdjudicado[]
+  apoderado?: PersonaEscritura | null
+  contacto_protocolizado?: {
+    correo?: string | null
+    telefono?: string | null
+  } | null
+  adjudicatario_final?: AdjudicatarioFinal | null
+  inmuebles_adjudicados?: InmuebleAdjudicado[] | null
+  activo_bruto_inventariado?: string | null
+  avaluo_2025?: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -218,12 +290,17 @@ export interface CreditoInfo {
 
 export interface InmuebleCarta {
   direccion: string
-  descripcion?: string | null
+  nombre_conjunto?: string | null
 }
 
 export interface DocumentoInfo {
   fecha: string
   vigencia?: string | null
+}
+
+export interface FirmanteInfo {
+  nombre: string
+  cargo?: string | null
 }
 
 export interface CartaCreditoFields {
@@ -232,12 +309,19 @@ export interface CartaCreditoFields {
   credito: CreditoInfo
   inmueble: InmuebleCarta
   documento: DocumentoInfo
-  firmante?: PersonaEscritura | null
+  firmante?: FirmanteInfo | null
 }
 
 // ---------------------------------------------------------------------------
 //  Poder Bancario Fields
 // ---------------------------------------------------------------------------
+
+export interface PoderdanteInfo {
+  nombre: string
+  cedula?: string | null
+  lugar_expedicion?: string | null
+  cargo?: string | null
+}
 
 export interface EscrituraPoder {
   numero: string
@@ -247,8 +331,8 @@ export interface EscrituraPoder {
 
 export interface EstadoPoder {
   vigente: boolean
-  revocado: boolean
-  modificado: boolean
+  revocado?: boolean | null
+  modificado?: boolean | null
   observaciones?: string | null
 }
 
@@ -259,7 +343,7 @@ export interface CertificacionPoder {
 
 export interface PoderBancarioFields {
   banco: BancoInfo
-  poderdante: PersonaEscritura
+  poderdante: PoderdanteInfo
   apoderado: PersonaEscritura
   escritura_poder: EscrituraPoder
   estado: EstadoPoder
@@ -279,6 +363,11 @@ export interface PredioPredial {
   uso?: string | null
 }
 
+export interface PropietarioPredial {
+  nombre: string
+  cedula?: string | null
+}
+
 export interface ValoresPredial {
   autoavaluo?: string | null
   impuesto?: string | null
@@ -293,7 +382,7 @@ export interface VigenciaPredial {
 
 export interface PredialFields {
   predio: PredioPredial
-  propietario?: PersonaEscritura | null
+  propietario?: PropietarioPredial | null
   valores: ValoresPredial
   vigencia: VigenciaPredial
 }
@@ -309,7 +398,7 @@ export interface PredioEstado {
 
 export interface EstadoDeuda {
   al_dia: boolean
-  tiene_deuda: boolean
+  tiene_deuda?: boolean | null
   saldo_deuda?: string | null
 }
 
@@ -342,7 +431,7 @@ export interface ValorizacionFields {
 }
 
 // ---------------------------------------------------------------------------
-//  Union type for all possible extracted fields
+//  Union & Type Guards
 // ---------------------------------------------------------------------------
 
 export type ExtractedFields =
@@ -356,33 +445,41 @@ export type ExtractedFields =
   | EstadoCuentaFields
   | ValorizacionFields
 
-// Type guards
-export function isCTLFields(f: ExtractedFields): f is CTLFields {
-  return 'matricula_inmobiliaria' in f && 'propietario_actual' in f
+export function isCTLFields(f: unknown): f is CTLFields {
+  const o = f as Record<string, unknown>
+  return 'propietario_actual' in o && ('folio_apartamento' in o || 'inmueble' in o) && 'gravamenes_activos' in o
 }
-export function isCedulaFields(f: ExtractedFields): f is CedulaFields {
-  return 'apellidos' in f && 'nombres' in f && 'numero_cedula' in f
+export function isCedulaFields(f: unknown): f is CedulaFields {
+  const o = f as Record<string, unknown>
+  return 'apellidos' in o && 'nombres' in o && 'numero_cedula' in o
 }
-export function isEscrituraFields(f: ExtractedFields): f is EscrituraFields {
-  return 'vendedor' in f && 'comprador' in f && 'precio' in f
+export function isEscrituraFields(f: unknown): f is EscrituraFields {
+  const o = f as Record<string, unknown>
+  return 'escritura' in o && ('vendedor' in o || 'vendedores' in o) && ('precio' in o || 'inmuebles' in o)
 }
-export function isSucesionFields(f: ExtractedFields): f is SucesionFields {
-  return 'causante' in f && 'adjudicatario_final' in f
+export function isSucesionFields(f: unknown): f is SucesionFields {
+  const o = f as Record<string, unknown>
+  return 'causante' in o && ('adjudicatario_final' in o || 'herederos_originales' in o || 'inmuebles_adjudicados' in o)
 }
-export function isCartaCreditoFields(f: ExtractedFields): f is CartaCreditoFields {
-  return 'credito' in f && 'beneficiario' in f
+export function isCartaCreditoFields(f: unknown): f is CartaCreditoFields {
+  const o = f as Record<string, unknown>
+  return 'credito' in o && 'beneficiario' in o && 'banco' in o
 }
-export function isPoderBancarioFields(f: ExtractedFields): f is PoderBancarioFields {
-  return 'poderdante' in f && 'apoderado' in f && 'escritura_poder' in f
+export function isPoderBancarioFields(f: unknown): f is PoderBancarioFields {
+  const o = f as Record<string, unknown>
+  return 'poderdante' in o && 'apoderado' in o && 'escritura_poder' in o
 }
-export function isPredialFields(f: ExtractedFields): f is PredialFields {
-  return 'predio' in f && 'valores' in f && 'vigencia' in f
+export function isPredialFields(f: unknown): f is PredialFields {
+  const o = f as Record<string, unknown>
+  return 'predio' in o && 'valores' in o && 'vigencia' in o
 }
-export function isEstadoCuentaFields(f: ExtractedFields): f is EstadoCuentaFields {
-  return 'predio' in f && 'estado' in f && !('valorizacion' in f)
+export function isEstadoCuentaFields(f: unknown): f is EstadoCuentaFields {
+  const o = f as Record<string, unknown>
+  return 'predio' in o && 'estado' in o && !('valorizacion' in o)
 }
-export function isValorizacionFields(f: ExtractedFields): f is ValorizacionFields {
-  return 'predio' in f && 'valorizacion' in f && 'certificado' in f
+export function isValorizacionFields(f: unknown): f is ValorizacionFields {
+  const o = f as Record<string, unknown>
+  return 'predio' in o && 'valorizacion' in o && 'certificado' in o
 }
 
 // ---------------------------------------------------------------------------
@@ -411,7 +508,6 @@ export interface ExtractionStats {
   fields_extracted: number
 }
 
-// Single extraction response
 export interface ExtractionResponse {
   success: boolean
   document_type: DocumentType
@@ -424,7 +520,6 @@ export interface ExtractionResponse {
   user_id?: string | null
 }
 
-// Batch result item
 export interface BatchResultItem {
   filename: string
   success: boolean
@@ -436,7 +531,6 @@ export interface BatchResultItem {
   error?: string | null
 }
 
-// Batch response
 export interface BatchResponse {
   user_id: string
   total_files: number
@@ -445,7 +539,6 @@ export interface BatchResponse {
   results: BatchResultItem[]
 }
 
-// Classify
 export interface ClassifyResultItem {
   filename: string
   doc_type: DocumentType | string
@@ -461,7 +554,6 @@ export interface ClassifyResponse {
   results: ClassifyResultItem[]
 }
 
-// Document types endpoint
 export interface DocumentTypeInfo {
   type: DocumentType
   name: string
@@ -488,7 +580,6 @@ export interface DocumentTypeDetailResponse {
   gliner_labels: string[]
 }
 
-// User info
 export interface UserInfoResponse {
   user_id: string
   email?: string | null
@@ -496,14 +587,23 @@ export interface UserInfoResponse {
   groups: string[]
 }
 
-// Streaming events from /extract/batch/stream
+// Chat response
+export interface TranscribeChatResponse {
+  success: boolean
+  answer: string
+  doc_ids_used?: string[]
+  extraction_result?: Record<string, unknown> | null
+  usage?: Record<string, number>
+  user_id?: string | null
+}
+
+// Streaming events
 export type StreamEvent =
   | { event: 'start'; total_files: number; user_id: string }
   | { event: 'processing'; file: string; progress: string }
   | { event: 'result'; file: string; success: boolean; data: BatchResultItem }
   | { event: 'complete'; total: number; successful: number; failed: number }
 
-// Error response
 export interface ApiErrorResponse {
   detail: string
 }

@@ -19,6 +19,7 @@ import type {
   DocumentTypesResponse,
   DocumentTypeDetailResponse,
   UserInfoResponse,
+  TranscribeChatResponse,
   StreamEvent,
   ApiErrorResponse,
 } from '../types/apiTypes'
@@ -37,6 +38,29 @@ export class ApiError extends Error {
     this.status = status
     this.detail = detail
   }
+}
+
+// ---------------------------------------------------------------------------
+//  Chat types (can be moved to apiTypes.ts later)
+// ---------------------------------------------------------------------------
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface ChatOptions {
+  /** Optional file to upload along with the message */
+  file?: File
+  /** JSON array of doc IDs to scope the question to */
+  docIds?: string[]
+  /** Override session history with explicit message array */
+  history?: ChatMessage[]
+}
+
+export interface ChatDocument {
+  doc_id: string
+  [key: string]: unknown
 }
 
 // ---------------------------------------------------------------------------
@@ -83,15 +107,35 @@ interface ApiContextValue {
   /** Batch extract (all at once) */
   extractBatch: (
     files: File[],
-    options?: { skipCleaning?: boolean }
+    options?: { skipCleaning?: boolean; docTypes?: string }
   ) => Promise<BatchResponse>
 
   /** Batch extract with streaming (SSE-style NDJSON) */
   extractBatchStream: (
     files: File[],
-    options?: { skipCleaning?: boolean },
+    options?: { skipCleaning?: boolean; docTypes?: string },
     onEvent?: (event: StreamEvent) => void
   ) => Promise<void>
+
+  // -- Chat endpoints --
+
+  /** Send a message to the chat assistant, optionally with a file */
+  chat: (
+    question: string,
+    options?: ChatOptions
+  ) => Promise<TranscribeChatResponse>
+
+  /** Clear conversation history for the current user */
+  resetChatSession: () => Promise<void>
+
+  /** List all processed documents for the current user */
+  listChatDocuments: () => Promise<ChatDocument[]>
+
+  /** Get full details of a single document including extracted fields */
+  getChatDocument: (docId: string) => Promise<ChatDocument>
+
+  /** Delete a single document */
+  deleteChatDocument: (docId: string) => Promise<void>
 }
 
 const ApiContext = createContext<ApiContextValue | null>(null)
@@ -181,7 +225,7 @@ export function ApiProvider({ children }: ApiProviderProps) {
   }, [])
 
   // ---------------------------------------------------------------------------
-  //  Endpoint implementations
+  //  Extraction endpoint implementations
   // ---------------------------------------------------------------------------
 
   const healthCheck = useCallback(async (): Promise<boolean> => {
@@ -246,14 +290,17 @@ export function ApiProvider({ children }: ApiProviderProps) {
   )
 
   const extractBatch = useCallback(
-    (files: File[], options?: { skipCleaning?: boolean }) => {
+    (files: File[], options?: { skipCleaning?: boolean; docTypes?: string }) => {
       const params = new URLSearchParams()
       if (options?.skipCleaning) params.set('skip_cleaning', 'true')
       const qs = params.toString() ? `?${params.toString()}` : ''
 
+      const fd = buildFormData(files)
+      if (options?.docTypes) fd.append('doc_types', options.docTypes)
+
       return apiFetch<BatchResponse>(`/extract/batch${qs}`, {
         method: 'POST',
-        body: buildFormData(files),
+        body: fd,
       })
     },
     [apiFetch, buildFormData]
@@ -262,7 +309,7 @@ export function ApiProvider({ children }: ApiProviderProps) {
   const extractBatchStream = useCallback(
     async (
       files: File[],
-      options?: { skipCleaning?: boolean },
+      options?: { skipCleaning?: boolean; docTypes?: string },
       onEvent?: (event: StreamEvent) => void
     ): Promise<void> => {
       const token = getToken()
@@ -272,6 +319,7 @@ export function ApiProvider({ children }: ApiProviderProps) {
 
       const fd = new FormData()
       files.forEach((f) => fd.append('files', f))
+      if (options?.docTypes) fd.append('doc_types', options.docTypes)
 
       const headers: Record<string, string> = {}
       if (token) headers['Authorization'] = `Bearer ${token}`
@@ -337,6 +385,57 @@ export function ApiProvider({ children }: ApiProviderProps) {
   )
 
   // ---------------------------------------------------------------------------
+  //  Chat endpoint implementations
+  // ---------------------------------------------------------------------------
+
+  const chat = useCallback(
+    (question: string, options?: ChatOptions): Promise<TranscribeChatResponse> => {
+      const fd = new FormData()
+      fd.append('question', question)
+
+      if (options?.file) {
+        fd.append('file', options.file)
+      }
+      if (options?.docIds && options.docIds.length > 0) {
+        fd.append('doc_ids', JSON.stringify(options.docIds))
+      }
+      if (options?.history) {
+        fd.append('history', JSON.stringify(options.history))
+      }
+
+      return apiFetch<TranscribeChatResponse>('/chat', {
+        method: 'POST',
+        body: fd,
+      })
+    },
+    [apiFetch]
+  )
+
+  const resetChatSession = useCallback(
+    async (): Promise<void> => {
+      await apiFetch('/chat/session', { method: 'DELETE' })
+    },
+    [apiFetch]
+  )
+
+  const listChatDocuments = useCallback(
+    () => apiFetch<ChatDocument[]>('/chat/documents'),
+    [apiFetch]
+  )
+
+  const getChatDocument = useCallback(
+    (docId: string) => apiFetch<ChatDocument>(`/chat/documents/${docId}`),
+    [apiFetch]
+  )
+
+  const deleteChatDocument = useCallback(
+    async (docId: string): Promise<void> => {
+      await apiFetch(`/chat/documents/${docId}`, { method: 'DELETE' })
+    },
+    [apiFetch]
+  )
+
+  // ---------------------------------------------------------------------------
   //  Context value
   // ---------------------------------------------------------------------------
 
@@ -353,6 +452,11 @@ export function ApiProvider({ children }: ApiProviderProps) {
       extractDocumentDebug,
       extractBatch,
       extractBatchStream,
+      chat,
+      resetChatSession,
+      listChatDocuments,
+      getChatDocument,
+      deleteChatDocument,
     }),
     [
       baseUrl,
@@ -366,6 +470,11 @@ export function ApiProvider({ children }: ApiProviderProps) {
       extractDocumentDebug,
       extractBatch,
       extractBatchStream,
+      chat,
+      resetChatSession,
+      listChatDocuments,
+      getChatDocument,
+      deleteChatDocument,
     ]
   )
 

@@ -167,22 +167,31 @@ export function useExtraction() {
   const extractAll = useCallback(
     async (options?: { skipCleaning?: boolean }) => {
       if (classifiedFiles.length === 0) return
-
+      const classifiedNotUnknown = classifiedFiles.filter(
+        (cf) => (cf.overriddenType ?? cf.docType) !== 'unknown'
+      )
+      if (classifiedNotUnknown.length === 0) return
       setStep('extracting')
       setError(null)
       setExtractedFiles([])
       setProgress({
         currentFile: '',
         processedCount: 0,
-        totalCount: classifiedFiles.length,
+        totalCount: classifiedNotUnknown.length,
         percentage: 0,
       })
 
-      const files = classifiedFiles.map((cf) => cf.file)
+      const files = classifiedNotUnknown.map((cf) => cf.file)
       const results: ExtractedFile[] = []
+      const docTypesMap: Record<string, string> = {}
+      classifiedNotUnknown.forEach((cf) => {
+        docTypesMap[cf.file.name] = cf.overriddenType ?? cf.docType
+      })
+
+      console.log("docTypesMap",docTypesMap)
 
       try {
-        await api.extractBatchStream(files, options, (event: StreamEvent) => {
+        await api.extractBatchStream(files, { ...options, docTypes: JSON.stringify(docTypesMap) }, (event: StreamEvent) => {
           switch (event.event) {
             case 'start':
               setProgress((prev) => ({

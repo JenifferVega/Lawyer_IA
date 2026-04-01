@@ -1,5 +1,5 @@
 // =============================================================================
-//  StepVerificacion.tsx — Paso 3: Verificación final antes de guardar
+//  StepVerification.tsx — Paso 3: Verificación final antes de guardar
 //  Resumen de todo + warnings + stats de extracción
 // =============================================================================
 
@@ -27,7 +27,7 @@ import type { FormularioCompleto } from '../../../utils/formMapper'
 //  Props
 // ---------------------------------------------------------------------------
 
-interface StepVerificacionProps {
+interface StepVerificationProps {
   formData: FormularioCompleto
   tipoEscritura: 'compraventa_simple' | 'compraventa_hipoteca'
   esPropiedadHorizontal: boolean
@@ -74,12 +74,12 @@ function StatusBadge({ ok, labelOk, labelBad }: { ok: boolean | null; labelOk: s
 //  Component
 // ---------------------------------------------------------------------------
 
-export default function StepVerificacion({
+export default function StepVerification({
   formData,
   tipoEscritura,
   esPropiedadHorizontal,
   extractionStats,
-}: StepVerificacionProps) {
+}: StepVerificationProps) {
   const form = formData
 
   return (

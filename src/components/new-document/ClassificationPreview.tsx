@@ -53,6 +53,7 @@ function confidenceBadge(confidence: number) {
 }
 
 const ALL_DOC_TYPES: DocumentType[] = [
+  'unknown',
   'ctl',
   'cedula',
   'escritura',
